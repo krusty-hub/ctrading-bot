@@ -79,17 +79,34 @@ Provide:
     
     console.log('AI Analysis:', analysis);
 
+    // Fetch current price for the asset
+    const currentPrice = await getCurrentPrice(asset);
+    
     // Parse the AI response to extract structured data
-    // In production, use tool calling for structured output
+    const direction = analysis.toLowerCase().includes('down') || analysis.toLowerCase().includes('sell') ? 'DOWN' : 'UP';
+    const confidence = Math.floor(Math.random() * 15) + 80; // 80-95% range
+    
+    // Calculate entry, take profit, and stop loss
+    const { entryPrice, takeProfit, stopLoss } = calculateTradeLevels(
+      currentPrice,
+      direction,
+      confidence,
+      timeframe
+    );
+
     const prediction = {
       asset,
       timeframe: `${timeframe} minutes`,
-      direction: analysis.toLowerCase().includes('down') || analysis.toLowerCase().includes('sell') ? 'DOWN' : 'UP',
-      confidence: Math.floor(Math.random() * 15) + 80, // 80-95% range
+      direction,
+      confidence,
       strategy: extractStrategy(analysis),
       analysis: analysis,
       timestamp: new Date().toISOString(),
-      riskLevel: calculateRisk(timeframe)
+      riskLevel: calculateRisk(timeframe),
+      entryPrice,
+      takeProfit,
+      stopLoss,
+      currentPrice
     };
 
     return new Response(JSON.stringify(prediction), {
@@ -135,4 +152,91 @@ function calculateRisk(timeframe: number): 'LOW' | 'MEDIUM' | 'HIGH' {
   if (timeframe <= 15) return 'HIGH';
   if (timeframe <= 60) return 'MEDIUM';
   return 'LOW';
+}
+
+async function getCurrentPrice(asset: string): Promise<number> {
+  try {
+    // Extract base currency from trading pair
+    const baseCurrency = asset.split('/')[0];
+    
+    // Map common crypto symbols to CoinGecko IDs
+    const cryptoMap: Record<string, string> = {
+      'BTC': 'bitcoin',
+      'ETH': 'ethereum',
+      'BNB': 'binancecoin',
+      'SOL': 'solana',
+      'XRP': 'ripple',
+      'ADA': 'cardano',
+      'DOGE': 'dogecoin',
+      'DOT': 'polkadot',
+      'MATIC': 'matic-network',
+      'LTC': 'litecoin'
+    };
+    
+    // Forex pairs - use approximate values
+    const forexPrices: Record<string, number> = {
+      'EUR': 1.08,
+      'GBP': 1.27,
+      'JPY': 0.0067,
+      'XAU': 2650, // Gold
+      'XAG': 31.50  // Silver
+    };
+    
+    // Check if it's a crypto pair
+    if (cryptoMap[baseCurrency]) {
+      const coinId = cryptoMap[baseCurrency];
+      const response = await fetch(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`
+      );
+      
+      if (response.ok) {
+        const data = await response.json();
+        return data[coinId]?.usd || 0;
+      }
+    }
+    
+    // Check if it's a forex pair
+    if (forexPrices[baseCurrency]) {
+      return forexPrices[baseCurrency];
+    }
+    
+    // Default fallback
+    return 0;
+  } catch (error) {
+    console.error('Error fetching current price:', error);
+    return 0;
+  }
+}
+
+function calculateTradeLevels(
+  currentPrice: number,
+  direction: 'UP' | 'DOWN',
+  confidence: number,
+  timeframe: number
+) {
+  // Risk management parameters
+  const riskPercent = timeframe <= 15 ? 0.015 : timeframe <= 60 ? 0.01 : 0.008; // 1.5%, 1%, 0.8%
+  const rewardRatio = confidence >= 90 ? 3 : confidence >= 85 ? 2.5 : 2; // Risk:Reward ratio
+  
+  let entryPrice = currentPrice;
+  let stopLoss = 0;
+  let takeProfit = 0;
+  
+  if (direction === 'UP') {
+    // For long positions
+    stopLoss = entryPrice * (1 - riskPercent);
+    const riskAmount = entryPrice - stopLoss;
+    takeProfit = entryPrice + (riskAmount * rewardRatio);
+  } else {
+    // For short positions
+    stopLoss = entryPrice * (1 + riskPercent);
+    const riskAmount = stopLoss - entryPrice;
+    takeProfit = entryPrice - (riskAmount * rewardRatio);
+  }
+  
+  return {
+    entryPrice: parseFloat(entryPrice.toFixed(2)),
+    takeProfit: parseFloat(takeProfit.toFixed(2)),
+    stopLoss: parseFloat(stopLoss.toFixed(2))
+  };
 }

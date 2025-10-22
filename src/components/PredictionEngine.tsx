@@ -100,23 +100,64 @@ const PredictionEngine = () => {
         </Button>
 
         {prediction && (
-          <div className="mt-6 p-4 bg-gradient-to-br from-primary/10 to-transparent rounded-lg border border-primary/30">
-            <div className="space-y-3">
+          <div className="mt-6 space-y-4">
+            <div className="p-4 bg-gradient-to-br from-primary/10 to-transparent rounded-lg border border-primary/30">
+              <div className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Direction:</span>
+                  <span className={`text-xl font-bold ${
+                    prediction.direction === 'UP' ? 'text-success' : 'text-destructive'
+                  }`}>
+                    {prediction.direction}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Confidence:</span>
+                  <span className="text-xl font-bold text-primary">{prediction.confidence}%</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground">Strategy:</span>
+                  <span className="text-sm font-medium text-foreground">{prediction.strategy}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-card/50 rounded-lg border border-border space-y-3">
+              <h4 className="text-sm font-semibold text-foreground mb-2">Trade Levels</h4>
+              
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Direction:</span>
-                <span className={`text-xl font-bold ${
-                  prediction.direction === 'UP' ? 'text-success' : 'text-destructive'
-                }`}>
-                  {prediction.direction}
+                <span className="text-sm text-muted-foreground">Entry Price:</span>
+                <span className="text-base font-bold text-foreground">
+                  ${prediction.entryPrice?.toLocaleString()}
                 </span>
               </div>
+
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Confidence:</span>
-                <span className="text-xl font-bold text-primary">{prediction.confidence}%</span>
+                <span className="text-sm text-muted-foreground">Take Profit:</span>
+                <span className="text-base font-bold text-success">
+                  ${prediction.takeProfit?.toLocaleString()}
+                </span>
               </div>
+
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Strategy:</span>
-                <span className="text-sm font-medium text-foreground">{prediction.strategy}</span>
+                <span className="text-sm text-muted-foreground">Stop Loss:</span>
+                <span className="text-base font-bold text-destructive">
+                  ${prediction.stopLoss?.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="pt-2 mt-2 border-t border-border">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-muted-foreground">Risk:Reward</span>
+                  <span className="text-foreground font-medium">
+                    1:{prediction.entryPrice && prediction.takeProfit && prediction.stopLoss ? 
+                      Math.abs(
+                        (prediction.takeProfit - prediction.entryPrice) / 
+                        (prediction.entryPrice - prediction.stopLoss)
+                      ).toFixed(2) : 'N/A'
+                    }
+                  </span>
+                </div>
               </div>
             </div>
           </div>
