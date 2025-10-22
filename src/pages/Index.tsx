@@ -4,15 +4,14 @@ import TradingSignal from "@/components/TradingSignal";
 import RiskCalculator from "@/components/RiskCalculator";
 import NewsSentiment from "@/components/NewsSentiment";
 import PredictionEngine from "@/components/PredictionEngine";
-import { Activity } from "lucide-react";
+import { Activity, Loader2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const Index = () => {
-  const [cryptoPrices, setCryptoPrices] = useState([
-    { symbol: "BTC", name: "Bitcoin", price: 67234.50, change24h: 3.45, volume: 28500000000 },
-    { symbol: "ETH", name: "Ethereum", price: 3567.89, change24h: 2.18, volume: 15200000000 },
-    { symbol: "BNB", name: "Binance Coin", price: 589.34, change24h: -1.23, volume: 1850000000 },
-    { symbol: "SOL", name: "Solana", price: 156.78, change24h: 5.67, volume: 3200000000 },
-  ]);
+  const [cryptoPrices, setCryptoPrices] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const { toast } = useToast();
 
   const [signals, setSignals] = useState([
     {
@@ -62,15 +61,36 @@ const Index = () => {
     },
   ]);
 
-  // Simulate price updates
+  // Fetch live crypto prices
+  const fetchCryptoPrices = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('fetch-crypto-prices');
+      
+      if (error) throw error;
+      
+      if (data && Array.isArray(data)) {
+        setCryptoPrices(data);
+        setIsLoading(false);
+      }
+    } catch (error) {
+      console.error('Error fetching crypto prices:', error);
+      toast({
+        title: "Error fetching prices",
+        description: "Using fallback data. Will retry shortly.",
+        variant: "destructive",
+      });
+      setIsLoading(false);
+    }
+  };
+
+  // Initial fetch and periodic updates
   useEffect(() => {
+    fetchCryptoPrices();
+    
+    // Fetch new data every 30 seconds
     const interval = setInterval(() => {
-      setCryptoPrices(prev => prev.map(crypto => ({
-        ...crypto,
-        price: crypto.price * (1 + (Math.random() - 0.5) * 0.002),
-        change24h: crypto.change24h + (Math.random() - 0.5) * 0.5
-      })));
-    }, 3000);
+      fetchCryptoPrices();
+    }, 30000);
 
     return () => clearInterval(interval);
   }, []);
@@ -106,12 +126,22 @@ const Index = () => {
           <h2 className="text-xl font-semibold text-foreground mb-4 flex items-center gap-2">
             <span className="w-2 h-2 bg-success rounded-full animate-pulse"></span>
             Live Market Prices
+            <span className="text-xs text-muted-foreground ml-2">
+              (Updates every 30s)
+            </span>
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {cryptoPrices.map((crypto) => (
-              <PriceCard key={crypto.symbol} {...crypto} />
-            ))}
-          </div>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <span className="ml-3 text-muted-foreground">Loading live prices...</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              {cryptoPrices.map((crypto) => (
+                <PriceCard key={crypto.symbol} {...crypto} />
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Trading Signals Section */}
