@@ -72,37 +72,72 @@ ${winRate > 70 ? '- Historical data shows strong reliability on this pair/timefr
 
 ${strategyContext}
 
-CRITICAL: Your predictions MUST be unique to this specific timeframe and current market conditions. DO NOT provide generic signals. Each analysis must reflect:
-1. The specific timeframe's trading characteristics
-2. Current market structure visible in the chart
-3. Historical performance patterns (if available)
+CRITICAL ANALYSIS REQUIREMENTS:
+1. TIMEFRAME ACCURACY: Analyze ONLY the ${timeframe}-minute timeframe shown in the chart. Do not reference or merge data from other timeframes.
+2. DUAL DIRECTION ANALYSIS: You MUST evaluate BOTH bullish (LONG/UP) and bearish (SHORT/DOWN) scenarios before selecting a direction. Never have a directional bias.
+3. CHART-SPECIFIC: Base your prediction solely on the uploaded chart image's current structure, patterns, and indicators visible.
+4. NO GENERIC SIGNALS: Each prediction must be unique to this specific chart state and timeframe characteristics.
+5. HISTORICAL CONTEXT: Consider the historical performance data provided to calibrate confidence.${performanceContext}
 
-Analyze the uploaded chart image carefully and provide detailed technical analysis based on what you observe in the chart.${performanceContext}`;
+DECISION PROCESS:
+Step 1: Analyze bullish evidence (support levels, buy signals, upward momentum)
+Step 2: Analyze bearish evidence (resistance levels, sell signals, downward momentum)
+Step 3: Compare probabilities and select the higher-probability direction
+Step 4: Assign confidence based on signal clarity and setup quality`;
 
-    const userPrompt = `Analyze this ${asset} chart for ${timeframe} minute timeframe (${tradingStyle.name}).
+    const userPrompt = `Analyze this ${asset} chart for the EXACT ${timeframe}-minute timeframe (${tradingStyle.name}).
+
+MANDATORY ANALYSIS STEPS:
+
+1. BULLISH CASE (LONG/BUY):
+   - What support levels are visible?
+   - Are there bullish patterns (higher lows, breakouts, reversal signals)?
+   - What indicators favor an upward move?
+   - What is the probability of price moving UP?
+
+2. BEARISH CASE (SHORT/SELL):
+   - What resistance levels are visible?
+   - Are there bearish patterns (lower highs, breakdowns, reversal signals)?
+   - What indicators favor a downward move?
+   - What is the probability of price moving DOWN?
+
+3. CHART STRUCTURE ANALYSIS:
+   - Current trend on THIS ${timeframe}m timeframe
+   - Recent price action and momentum
+   - Key support/resistance levels for this specific timeframe
+   - Chart patterns visible (head & shoulders, triangles, flags, wedges)
+   - Candlestick patterns
+   - Technical indicators (RSI, MACD, Moving Averages, Bollinger Bands)
+   - Volume profile and patterns
+   - Market structure (HH/HL for uptrend, LH/LL for downtrend)
+   - Order blocks and liquidity zones
+   - Fibonacci levels and key zones
+
+4. FINAL DECISION:
+   - Compare bullish vs bearish probabilities
+   - Select the HIGHER PROBABILITY direction (UP or DOWN)
+   - Confidence level (${tradingStyle.confidenceRange}) based on:
+     * Setup clarity and strength
+     * Confluence of signals
+     * Historical performance (if available)
+     * Risk/reward quality
 
 TIMEFRAME-SPECIFIC REQUIREMENTS:
 ${tradingStyle.requirements}
 
-Based on the chart image, examine:
-1. Chart patterns (head & shoulders, triangles, flags, wedges, etc.)
-2. Trend lines and channels
-3. Support and resistance levels (appropriate for ${tradingStyle.name})
-4. Candlestick patterns and price action
-5. Technical indicators visible (RSI, MACD, Moving Averages, etc.)
-6. Volume profile and patterns
-7. Market structure (higher highs, lower lows, break of structure)
-8. Order blocks and liquidity zones
-9. Fibonacci levels and key zones
+REQUIRED OUTPUT FORMAT:
+DIRECTION: [UP/DOWN]
+CONFIDENCE: [number between ${tradingStyle.confidenceRange}]
+STRATEGY: [Primary strategy/pattern identified]
+EXPECTED_DURATION: [e.g., "30-90 minutes scalp" or "4-8 hours intraday" or "2-5 days swing"]
 
-Provide:
-- Direction (UP/DOWN) based on chart analysis
-- Confidence level (${tradingStyle.confidenceRange}) - Adjust based on signal clarity and historical performance
-- Primary strategy/pattern identified
-- Detailed reasoning explaining what you see in the chart
-- Specific entry logic for this timeframe
-
-Format: Start with "DIRECTION: [UP/DOWN]" then "CONFIDENCE: [number]" then your detailed analysis.`;
+ANALYSIS:
+[Detailed explanation of:
+ - What you see in the chart
+ - Why you chose this direction over the opposite
+ - Bullish vs bearish evidence comparison
+ - Entry logic specific to this ${timeframe}m timeframe
+ - Key levels and zones visible in the chart]`;
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
@@ -169,6 +204,9 @@ Format: Start with "DIRECTION: [UP/DOWN]" then "CONFIDENCE: [number]" then your 
       timeframe
     );
 
+    // Extract expected duration from AI analysis
+    const expectedDuration = extractExpectedDuration(analysis, timeframe);
+    
     const prediction = {
       asset,
       timeframe: `${timeframe} minutes`,
@@ -181,7 +219,8 @@ Format: Start with "DIRECTION: [UP/DOWN]" then "CONFIDENCE: [number]" then your 
       entryPrice,
       takeProfit,
       stopLoss,
-      currentPrice
+      currentPrice,
+      expectedDuration
     };
 
     return new Response(JSON.stringify(prediction), {
@@ -201,6 +240,12 @@ Format: Start with "DIRECTION: [UP/DOWN]" then "CONFIDENCE: [number]" then your 
 });
 
 function extractStrategy(analysis: string): string {
+  // Extract from STRATEGY: line first
+  const strategyMatch = analysis.match(/STRATEGY:\s*([^\n]+)/i);
+  if (strategyMatch) {
+    return strategyMatch[1].trim();
+  }
+  
   const strategies = [
     'Smart Money Concepts',
     'ICT Trading',
@@ -211,7 +256,11 @@ function extractStrategy(analysis: string): string {
     'Fibonacci Retracement',
     'RSI Divergence',
     'MACD Crossover',
-    'Elliott Wave'
+    'Elliott Wave',
+    'Trend Continuation',
+    'Breakout',
+    'Reversal',
+    'Liquidity Sweep'
   ];
   
   for (const strategy of strategies) {
@@ -221,6 +270,25 @@ function extractStrategy(analysis: string): string {
   }
   
   return 'Multi-Strategy Analysis';
+}
+
+function extractExpectedDuration(analysis: string, timeframe: number): string {
+  // Try to extract from EXPECTED_DURATION: line first
+  const durationMatch = analysis.match(/EXPECTED_DURATION:\s*([^\n]+)/i);
+  if (durationMatch) {
+    return durationMatch[1].trim();
+  }
+  
+  // Fallback based on timeframe
+  if (timeframe <= 15) {
+    return '30-90 minutes (scalp)';
+  } else if (timeframe <= 60) {
+    return '2-6 hours (intraday)';
+  } else if (timeframe <= 240) {
+    return '4-12 hours (intraday)';
+  } else {
+    return '1-5 days (swing)';
+  }
 }
 
 function calculateRisk(timeframe: number): 'LOW' | 'MEDIUM' | 'HIGH' {
@@ -269,26 +337,34 @@ function getTradingStyle(timeframe: number) {
 function getStrategyContext(tradingStyle: { name: string }) {
   const contexts: Record<string, string> = {
     'Scalping': `SCALPING STRATEGY FOCUS:
-- Prioritize M5-M30 price action and momentum
-- Use tight stop losses and quick take profits
-- Look for liquidity grabs and order block reactions
-- Volume spikes and momentum indicators are critical
-- Avoid low volatility periods`,
+- Timeframe: M5-M30 only (do NOT reference H1, H4, or D1)
+- Duration: 30 mins to 2 hours maximum
+- Entry: Quick momentum plays, liquidity grabs, order block reactions
+- Stop Loss: Very tight (0.5-1.5% of entry)
+- Take Profit: Quick targets (1:1.5 to 1:2 R:R)
+- Volume: Critical - must see volume confirmation
+- Avoid: Choppy markets, low volatility periods, ranging conditions
+- Direction: Must analyze BOTH long and short setups - choose highest probability for THIS candle pattern`,
     
     'Intraday Trading': `INTRADAY STRATEGY FOCUS:
-- Analyze H1-H4 structure and daily bias
-- Balance between quick moves and confirmed setups
-- Respect major support/resistance from higher timeframes
-- Use intermediate stop losses
-- Look for session-based opportunities (London/NY overlap)`,
+- Timeframe: H1-H4 only (can reference D1 for context but trade the H1-H4)
+- Duration: 2-12 hours
+- Entry: Confirmed breakouts, trend continuations, key level reactions
+- Stop Loss: Moderate (1-2.5% of entry)
+- Take Profit: 1:2 to 1:3 R:R
+- Structure: Respect major S/R from daily but execute on hourly
+- Sessions: Consider London/NY session overlaps for volatility
+- Direction: Evaluate both bullish and bearish scenarios - select based on structure and momentum`,
     
     'Swing/Position Trading': `SWING TRADING STRATEGY FOCUS:
-- Focus on D1-W1 structure and major trends
-- Patient entries at key structural levels
-- Wide stop losses to avoid noise
-- Target major supply/demand zones
-- Consider fundamental catalysts and macro trends
-- Multi-week holding periods acceptable`,
+- Timeframe: D1-W1 (daily to weekly charts)
+- Duration: 1-5 days or longer
+- Entry: Major structural levels, trend following, macro reversals
+- Stop Loss: Wide (2-4% of entry) to avoid intraday noise
+- Take Profit: Large targets (1:3 to 1:5+ R:R)
+- Structure: Focus on weekly/monthly key zones
+- Fundamentals: Consider macro trends and major news events
+- Direction: Analyze long-term bullish vs bearish bias - avoid short-term noise`,
   };
   
   return contexts[tradingStyle.name] || contexts['Intraday Trading'];
