@@ -52,48 +52,66 @@ export type Database = {
       }
       predictions: {
         Row: {
+          actual_exit_price: number | null
           analysis: string | null
           asset: string
           chart_image_url: string | null
+          closed_at: string | null
           confidence: number
           created_at: string
           direction: string
           entry_price: number | null
           id: string
+          outcome: string | null
+          pnl_percentage: number | null
+          risk_reward_ratio: number | null
           stop_loss: number | null
           strategy: string | null
           take_profit: number | null
           timeframe: number
+          user_feedback: string | null
           user_id: string
         }
         Insert: {
+          actual_exit_price?: number | null
           analysis?: string | null
           asset: string
           chart_image_url?: string | null
+          closed_at?: string | null
           confidence: number
           created_at?: string
           direction: string
           entry_price?: number | null
           id?: string
+          outcome?: string | null
+          pnl_percentage?: number | null
+          risk_reward_ratio?: number | null
           stop_loss?: number | null
           strategy?: string | null
           take_profit?: number | null
           timeframe: number
+          user_feedback?: string | null
           user_id: string
         }
         Update: {
+          actual_exit_price?: number | null
           analysis?: string | null
           asset?: string
           chart_image_url?: string | null
+          closed_at?: string | null
           confidence?: number
           created_at?: string
           direction?: string
           entry_price?: number | null
           id?: string
+          outcome?: string | null
+          pnl_percentage?: number | null
+          risk_reward_ratio?: number | null
           stop_loss?: number | null
           strategy?: string | null
           take_profit?: number | null
           timeframe?: number
+          user_feedback?: string | null
           user_id?: string
         }
         Relationships: []
@@ -187,7 +205,21 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      prediction_performance: {
+        Row: {
+          asset: string | null
+          avg_confidence: number | null
+          avg_pnl: number | null
+          direction: string | null
+          losses: number | null
+          pending: number | null
+          timeframe: number | null
+          total_predictions: number | null
+          win_rate: number | null
+          wins: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       has_role: {
