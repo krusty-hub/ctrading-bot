@@ -5,6 +5,7 @@ import TradingSignal from "@/components/TradingSignal";
 import RiskCalculator from "@/components/RiskCalculator";
 import NewsSentiment from "@/components/NewsSentiment";
 import PredictionEngine from "@/components/PredictionEngine";
+import { PredictionHistory } from "@/components/PredictionHistory";
 import Header from "@/components/Header";
 import SubscriptionTiers from "@/components/SubscriptionTiers";
 import { Loader2 } from "lucide-react";
@@ -192,9 +193,14 @@ const Index = () => {
                   <RiskCalculator />
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
-                  <NewsSentiment news={news} />
-                  <PredictionEngine userId={user?.id} subscription={subscription} />
+                <div className="grid gap-8 lg:grid-cols-3 mb-12">
+                  <div className="lg:col-span-2 space-y-8">
+                    <PredictionEngine userId={user?.id} subscription={subscription} />
+                    <NewsSentiment news={news} />
+                  </div>
+                  <div>
+                    <PredictionHistory />
+                  </div>
                 </div>
               </>
             ) : (
