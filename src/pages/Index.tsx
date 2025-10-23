@@ -1,44 +1,25 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import PriceCard from "@/components/PriceCard";
 import TradingSignal from "@/components/TradingSignal";
 import RiskCalculator from "@/components/RiskCalculator";
 import NewsSentiment from "@/components/NewsSentiment";
 import PredictionEngine from "@/components/PredictionEngine";
-import { Activity, Loader2 } from "lucide-react";
+import Header from "@/components/Header";
+import SubscriptionTiers from "@/components/SubscriptionTiers";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { Card } from "@/components/ui/card";
 
 const Index = () => {
+  const [user, setUser] = useState<any>(null);
+  const [subscription, setSubscription] = useState<any>(null);
   const [cryptoPrices, setCryptoPrices] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const { toast } = useToast();
-
-  const [signals, setSignals] = useState([
-    {
-      asset: "BTC/USD",
-      signal: "BUY" as const,
-      confidence: 87,
-      strategies: ["SMC", "ICT", "Volume Analysis"],
-      timeframe: "1H",
-      riskLevel: "MEDIUM" as const
-    },
-    {
-      asset: "ETH/USD",
-      signal: "BUY" as const,
-      confidence: 92,
-      strategies: ["Fibonacci", "RSI", "MACD"],
-      timeframe: "4H",
-      riskLevel: "LOW" as const
-    },
-    {
-      asset: "SOL/USD",
-      signal: "SELL" as const,
-      confidence: 78,
-      strategies: ["Order Block", "Smart Money"],
-      timeframe: "15M",
-      riskLevel: "HIGH" as const
-    },
-  ]);
+  const navigate = useNavigate();
 
   const [news] = useState([
     {
@@ -61,7 +42,62 @@ const Index = () => {
     },
   ]);
 
-  // Fetch live crypto prices
+  useEffect(() => {
+    checkAuth();
+    fetchCryptoPrices();
+    
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          fetchUserSubscription(session.user.id);
+        } else {
+          setSubscription(null);
+        }
+      }
+    );
+
+    // Refresh prices every 30 seconds
+    const interval = setInterval(fetchCryptoPrices, 30000);
+    
+    return () => {
+      clearInterval(interval);
+      authSubscription.unsubscribe();
+    };
+  }, []);
+
+  const checkAuth = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    setUser(user);
+    
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+    
+    await fetchUserSubscription(user.id);
+  };
+
+  const fetchUserSubscription = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from("subscriptions")
+        .select("*")
+        .eq("user_id", userId)
+        .single();
+
+      if (error) throw error;
+      setSubscription(data);
+
+      // Check if user has exceeded their limit
+      if (data.tier !== 3 && data.predictions_used >= data.predictions_limit) {
+        setShowUpgrade(true);
+      }
+    } catch (error) {
+      console.error("Error fetching subscription:", error);
+    }
+  };
+
   const fetchCryptoPrices = async () => {
     try {
       const { data, error } = await supabase.functions.invoke('fetch-crypto-prices');
@@ -83,92 +119,92 @@ const Index = () => {
     }
   };
 
-  // Initial fetch and periodic updates
-  useEffect(() => {
-    fetchCryptoPrices();
-    
-    // Fetch new data every 30 seconds
-    const interval = setInterval(() => {
-      fetchCryptoPrices();
-    }, 30000);
+  const handleSubscribe = async (tier: number) => {
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
 
-    return () => clearInterval(interval);
-  }, []);
+    toast({
+      title: "Payment Integration",
+      description: "Crypto payment gateway integration coming soon! Contact admin for manual upgrade.",
+    });
+  };
+
+  const canUsePredictions = () => {
+    if (!subscription) return false;
+    if (subscription.tier === 3) return true; // Unlimited
+    return subscription.predictions_used < subscription.predictions_limit;
+  };
+
+  if (!user) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-primary to-purple-600 rounded-lg flex items-center justify-center">
-                <Activity className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground">CryptoTrader AI</h1>
-                <p className="text-sm text-muted-foreground">Advanced Trading Intelligence</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">Win Rate</p>
-                <p className="text-lg font-bold text-success">90%</p>
-              </div>
-            </div>
-          </div>
+      <Header />
+      
+      <div className="container mx-auto px-4 py-8">
+        <div className="text-center mb-12">
+          <h1 className="text-5xl font-bold mb-4 bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+            AI-Powered Trading Bot
+          </h1>
+          <p className="text-xl text-muted-foreground">
+            Real-time market analysis with advanced AI predictions
+          </p>
         </div>
-      </header>
 
-      <main className="container mx-auto px-6 py-8">
-        {/* Live Prices Section */}
-        <section className="mb-8">
-          <h2 className="text-xl font-semibold text-foreground mb-4 flex items-center gap-2">
-            <span className="w-2 h-2 bg-success rounded-full animate-pulse"></span>
-            Live Market Prices
-            <span className="text-xs text-muted-foreground ml-2">
-              (Updates every 30s)
-            </span>
-          </h2>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              <span className="ml-3 text-muted-foreground">Loading live prices...</span>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        {showUpgrade && (
+          <Card className="p-6 mb-8 border-destructive">
+            <h3 className="text-xl font-bold text-destructive mb-2">Prediction Limit Reached</h3>
+            <p className="text-muted-foreground mb-4">
+              You've used all your free predictions. Upgrade to continue getting AI-powered trade setups.
+            </p>
+          </Card>
+        )}
+
+        {isLoading ? (
+          <div className="flex justify-center items-center py-20">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 mb-12">
               {cryptoPrices.map((crypto) => (
                 <PriceCard key={crypto.symbol} {...crypto} />
               ))}
             </div>
-          )}
-        </section>
 
-        {/* Trading Signals Section */}
-        <section className="mb-8">
-          <h2 className="text-xl font-semibold text-foreground mb-4">AI Trading Signals</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {signals.map((signal, idx) => (
-              <TradingSignal key={idx} {...signal} />
-            ))}
-          </div>
-        </section>
+            {showUpgrade ? (
+              <SubscriptionTiers onSubscribe={handleSubscribe} />
+            ) : canUsePredictions() ? (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+                  <TradingSignal 
+                    asset="BTC/USD"
+                    signal="BUY"
+                    confidence={85}
+                    strategies={["RSI Divergence", "Moving Average Crossover", "Volume Analysis"]}
+                    timeframe="4H"
+                    riskLevel="MEDIUM"
+                  />
+                  <RiskCalculator />
+                </div>
 
-        {/* Tools Section */}
-        <section className="mb-8">
-          <h2 className="text-xl font-semibold text-foreground mb-4">Trading Tools</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <PredictionEngine />
-            <RiskCalculator />
-          </div>
-        </section>
-
-        {/* News Sentiment Section */}
-        <section>
-          <h2 className="text-xl font-semibold text-foreground mb-4">Market News & Sentiment</h2>
-          <NewsSentiment news={news} />
-        </section>
-      </main>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+                  <NewsSentiment news={news} />
+                  <PredictionEngine userId={user?.id} subscription={subscription} />
+                </div>
+              </>
+            ) : (
+              <div className="text-center py-12">
+                <h3 className="text-2xl font-bold mb-4">Loading your subscription...</h3>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 };

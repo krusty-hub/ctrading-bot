@@ -1,21 +1,44 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { Sparkles, Loader2 } from "lucide-react";
-import { useToast } from "@/components/ui/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 
-const PredictionEngine = () => {
+interface PredictionEngineProps {
+  userId?: string;
+  subscription?: any;
+}
+
+const PredictionEngine = ({ userId, subscription }: PredictionEngineProps) => {
+  const { toast } = useToast();
   const [asset, setAsset] = useState("BTC/USD");
   const [timeframe, setTimeframe] = useState("30");
   const [loading, setLoading] = useState(false);
   const [prediction, setPrediction] = useState<any>(null);
-  const { toast } = useToast();
 
   const handlePredict = async () => {
+    if (!userId || !subscription) {
+      toast({
+        title: "Error",
+        description: "Please log in to generate predictions",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check if user has predictions remaining
+    if (subscription.tier !== 3 && subscription.predictions_used >= subscription.predictions_limit) {
+      toast({
+        title: "Limit Reached",
+        description: "You've used all your predictions. Please upgrade to continue.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke('analyze-trade', {
@@ -25,6 +48,15 @@ const PredictionEngine = () => {
       if (error) throw error;
 
       setPrediction(data);
+      
+      // Increment usage count
+      const { error: updateError } = await supabase
+        .from('subscriptions')
+        .update({ predictions_used: subscription.predictions_used + 1 })
+        .eq('user_id', userId);
+
+      if (updateError) console.error('Error updating usage:', updateError);
+
       toast({
         title: "Analysis Complete",
         description: `Prediction generated for ${asset}`,
@@ -58,9 +90,9 @@ const PredictionEngine = () => {
             <SelectContent>
               <SelectItem value="BTC/USD">BTC/USD</SelectItem>
               <SelectItem value="ETH/USD">ETH/USD</SelectItem>
-              <SelectItem value="EUR/USD">EUR/USD</SelectItem>
-              <SelectItem value="GBP/USD">GBP/USD</SelectItem>
+              <SelectItem value="BNB/USD">BNB/USD</SelectItem>
               <SelectItem value="XAU/USD">XAU/USD</SelectItem>
+              <SelectItem value="GBP/USD">GBP/USD</SelectItem>
             </SelectContent>
           </Select>
         </div>
