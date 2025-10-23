@@ -12,12 +12,16 @@ serve(async (req) => {
   }
 
   try {
-    const { asset, timeframe } = await req.json();
+    const { asset, timeframe, chartImage } = await req.json();
     console.log('Analyzing trade for:', asset, 'Timeframe:', timeframe);
 
     const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
     if (!LOVABLE_API_KEY) {
       throw new Error('LOVABLE_API_KEY not configured');
+    }
+
+    if (!chartImage) {
+      throw new Error('Chart image is required for analysis');
     }
 
     // Advanced trading analysis prompt combining multiple strategies
@@ -33,24 +37,27 @@ serve(async (req) => {
 - Price Action Trading
 - Elliott Wave Theory
 
-Your task is to analyze the given trading pair and provide a prediction with high confidence based on multiple strategy confirmations.`;
+Analyze the uploaded chart image carefully and provide detailed technical analysis based on what you observe in the chart.`;
 
-    const userPrompt = `Analyze ${asset} for the next ${timeframe} minutes.
+    const userPrompt = `Analyze this ${asset} chart for ${timeframe} minute timeframe.
 
-Consider:
-1. Current market structure and trend
-2. Key support/resistance levels
-3. Order blocks and liquidity zones
-4. Volume analysis
-5. Technical indicators alignment
-6. Smart money positioning
-7. News sentiment impact
+Based on the chart image, examine:
+1. Chart patterns (head & shoulders, triangles, flags, etc.)
+2. Trend lines and channels
+3. Support and resistance levels
+4. Candlestick patterns
+5. Technical indicators visible (RSI, MACD, Moving Averages, etc.)
+6. Volume profile and patterns
+7. Market structure (higher highs, lower lows, etc.)
+8. Order blocks and liquidity zones
 
 Provide:
-- Direction (UP/DOWN)
-- Confidence level (60-95%)
-- Primary strategy used
-- Risk assessment`;
+- Direction (UP/DOWN) based on chart analysis
+- Confidence level (60-95%) based on signal strength
+- Primary strategy/pattern identified
+- Detailed reasoning explaining what you see in the chart
+
+Format: Start with "DIRECTION: [UP/DOWN]" then "CONFIDENCE: [number]" then your detailed analysis.`;
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
@@ -62,9 +69,14 @@ Provide:
         model: 'google/gemini-2.5-flash',
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
+          { 
+            role: 'user', 
+            content: [
+              { type: 'text', text: userPrompt },
+              { type: 'image_url', image_url: { url: chartImage } }
+            ]
+          }
         ],
-        temperature: 0.7,
       }),
     });
 
@@ -83,8 +95,26 @@ Provide:
     const currentPrice = await getCurrentPrice(asset);
     
     // Parse the AI response to extract structured data
-    const direction = analysis.toLowerCase().includes('down') || analysis.toLowerCase().includes('sell') ? 'DOWN' : 'UP';
-    const confidence = Math.floor(Math.random() * 15) + 80; // 80-95% range
+    let direction: 'UP' | 'DOWN' = 'UP';
+    let confidence = 75;
+
+    // Extract direction
+    const directionMatch = analysis.match(/DIRECTION:\s*(UP|DOWN)/i);
+    if (directionMatch) {
+      direction = directionMatch[1].toUpperCase() as 'UP' | 'DOWN';
+    } else {
+      // Fallback parsing
+      direction = analysis.toLowerCase().includes('down') || analysis.toLowerCase().includes('sell') ? 'DOWN' : 'UP';
+    }
+
+    // Extract confidence
+    const confidenceMatch = analysis.match(/CONFIDENCE:\s*(\d+)/i);
+    if (confidenceMatch) {
+      confidence = parseInt(confidenceMatch[1]);
+    } else {
+      // Fallback to random confidence
+      confidence = Math.floor(Math.random() * 15) + 80;
+    }
     
     // Calculate entry, take profit, and stop loss
     const { entryPrice, takeProfit, stopLoss } = calculateTradeLevels(

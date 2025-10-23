@@ -50,6 +50,54 @@ export type Database = {
         }
         Relationships: []
       }
+      predictions: {
+        Row: {
+          analysis: string | null
+          asset: string
+          chart_image_url: string | null
+          confidence: number
+          created_at: string
+          direction: string
+          entry_price: number | null
+          id: string
+          stop_loss: number | null
+          strategy: string | null
+          take_profit: number | null
+          timeframe: number
+          user_id: string
+        }
+        Insert: {
+          analysis?: string | null
+          asset: string
+          chart_image_url?: string | null
+          confidence: number
+          created_at?: string
+          direction: string
+          entry_price?: number | null
+          id?: string
+          stop_loss?: number | null
+          strategy?: string | null
+          take_profit?: number | null
+          timeframe: number
+          user_id: string
+        }
+        Update: {
+          analysis?: string | null
+          asset?: string
+          chart_image_url?: string | null
+          confidence?: number
+          created_at?: string
+          direction?: string
+          entry_price?: number | null
+          id?: string
+          stop_loss?: number | null
+          strategy?: string | null
+          take_profit?: number | null
+          timeframe?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string

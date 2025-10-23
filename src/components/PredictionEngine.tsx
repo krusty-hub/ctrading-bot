@@ -3,9 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useState } from "react";
-import { Sparkles, Loader2 } from "lucide-react";
+import { Sparkles, Loader2, Upload, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
 
 interface PredictionEngineProps {
   userId?: string;
@@ -18,12 +19,40 @@ const PredictionEngine = ({ userId, subscription }: PredictionEngineProps) => {
   const [timeframe, setTimeframe] = useState("30");
   const [loading, setLoading] = useState(false);
   const [prediction, setPrediction] = useState<any>(null);
+  const [chartImage, setChartImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setChartImage(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeImage = () => {
+    setChartImage(null);
+    setImagePreview(null);
+  };
 
   const handlePredict = async () => {
     if (!userId || !subscription) {
       toast({
         title: "Error",
         description: "Please log in to generate predictions",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!chartImage) {
+      toast({
+        title: "Error",
+        description: "Please upload a chart image for analysis",
         variant: "destructive",
       });
       return;
@@ -41,13 +70,60 @@ const PredictionEngine = ({ userId, subscription }: PredictionEngineProps) => {
 
     setLoading(true);
     try {
+      // Upload chart image to storage
+      const fileExt = chartImage.name.split('.').pop();
+      const fileName = `${userId}/${Date.now()}.${fileExt}`;
+      
+      const { error: uploadError, data: uploadData } = await supabase.storage
+        .from('chart-images')
+        .upload(fileName, chartImage);
+
+      if (uploadError) throw uploadError;
+
+      // Get public URL
+      const { data: { publicUrl } } = supabase.storage
+        .from('chart-images')
+        .getPublicUrl(fileName);
+
+      // Convert image to base64 for AI analysis
+      const base64Image = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(chartImage);
+      });
+
+      // Call edge function with image
       const { data, error } = await supabase.functions.invoke('analyze-trade', {
-        body: { asset, timeframe: parseInt(timeframe) }
+        body: { 
+          asset, 
+          timeframe: parseInt(timeframe),
+          chartImage: base64Image
+        }
       });
 
       if (error) throw error;
 
-      setPrediction(data);
+      // Add chart image URL to prediction for display
+      setPrediction({ ...data, chartImageUrl: publicUrl });
+
+      // Save prediction to database
+      const { error: saveError } = await supabase
+        .from('predictions')
+        .insert({
+          user_id: userId,
+          asset,
+          timeframe: parseInt(timeframe),
+          direction: data.direction,
+          confidence: data.confidence,
+          strategy: data.strategy,
+          entry_price: data.entryPrice,
+          take_profit: data.takeProfit,
+          stop_loss: data.stopLoss,
+          chart_image_url: publicUrl,
+          analysis: data.analysis
+        });
+
+      if (saveError) console.error('Error saving prediction:', saveError);
       
       // Increment usage count
       const { error: updateError } = await supabase
@@ -113,7 +189,44 @@ const PredictionEngine = ({ userId, subscription }: PredictionEngineProps) => {
           </Select>
         </div>
 
-        <Button 
+        <div>
+          <Label htmlFor="chart" className="text-foreground">Upload Chart Image</Label>
+          <div className="mt-2">
+            {!imagePreview ? (
+              <label className="flex items-center justify-center w-full h-32 border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary transition-colors">
+                <div className="flex flex-col items-center gap-2">
+                  <Upload className="w-8 h-8 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">Click to upload chart</span>
+                </div>
+                <Input
+                  id="chart"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  className="hidden"
+                />
+              </label>
+            ) : (
+              <div className="relative">
+                <img 
+                  src={imagePreview} 
+                  alt="Chart preview" 
+                  className="w-full h-48 object-contain rounded-lg border border-border"
+                />
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="absolute top-2 right-2"
+                  onClick={removeImage}
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <Button
           onClick={handlePredict} 
           disabled={loading}
           className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
@@ -133,6 +246,16 @@ const PredictionEngine = ({ userId, subscription }: PredictionEngineProps) => {
 
         {prediction && (
           <div className="mt-6 space-y-4">
+            {prediction.chartImageUrl && (
+              <div className="relative">
+                <img 
+                  src={prediction.chartImageUrl} 
+                  alt="Analyzed chart" 
+                  className="w-full rounded-lg border border-border"
+                />
+              </div>
+            )}
+            
             <div className="p-4 bg-gradient-to-br from-primary/10 to-transparent rounded-lg border border-primary/30">
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
